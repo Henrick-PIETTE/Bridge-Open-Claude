@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "bridge-open-claude": {
+        "type": "local",
+        "command": ["C:\\chemin\\vers\\Bridge-Open-Claude\\dist\\bridge-open-claude\\bridge-open-claude.exe"],
+        "codemode": false,
+        "timeout": {
+          "startup": 30000,
+          "catalog": 30000,
+          "execution": 960000
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+# -*- coding: utf-8 -*-
+"""Documentation : liens relatifs et ancres valides (sur GitHub comme dans les pages HTML du setup)."""
+
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+RACINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RACINE / "outils"))
+
+from docs_html import ancre_github  # noqa: E402
+
+DOCS = [RACINE / "README.md", RACINE / "CHANGELOG.md", *sorted((RACINE / "docs").glob("*.md"))]
+LIEN = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def _sans_code(texte: str) -> str:
+    return re.sub(r"```.*?```", "", texte, flags=re.S)
+
+
+def _ancres(fichier: Path) -> set[str]:
+    titres = re.findall(r"^#{1,6} (.+)$", _sans_code(fichier.read_text(encoding="utf-8")), flags=re.M)
+    return {ancre_github(t) for t in titres}
+
+
+@pytest.mark.parametrize("doc", DOCS, ids=lambda p: p.name)
+def test_liens_internes(doc):
+    erreurs = []
+    for cible in LIEN.findall(_sans_code(doc.read_text(encoding="utf-8"))):
+        if re.match(r"(https?|mailto):", cible):
+            continue
+        chemin, _, ancre = cible.partition("#")
+        fichier = (doc.parent / chemin).resolve() if chemin else doc
+        if not fichier.exists():
+            erreurs.append(f"fichier absent : {cible}")
+        elif ancre and fichier.suffix == ".md" and ancre not in _ancres(fichier):
+            erreurs.append(f"ancre absente : {cible}")
+    assert not erreurs, "\n".join(erreurs)
+
+
+def test_conversion_html(tmp_path):
+    pytest.importorskip("markdown")
+    from docs_html import convertir
+    pages = convertir(tmp_path)
+    assert {p.name for p in pages} >= {"guide-utilisateur.html", "depannage.html", "reglages.html", "CHANGELOG.html"}
+    texte = (tmp_path / "guide-utilisateur.html").read_text(encoding="utf-8")
+    assert 'href="depannage.html#' in texte
+    assert not [h for h in re.findall(r'href="([^"]+)"', texte) if re.search(r"\.md(#|$)", h)]

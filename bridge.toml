@@ -1,0 +1,40 @@
+# Reglages de Bridge-Open-Claude.
+# Ce fichier se place A COTE de bridge-open-claude.exe (build.ps1 le copie dans dist\).
+# Les variables d'environnement PONT_* du opencode.json sont prioritaires sur ce fichier.
+
+[pont]
+
+# Dossier ou Claude Code travaille quand le modele local ne precise pas 'dossier'.
+dossier_par_defaut = 'D:\MonProjet'
+
+# Mode de permission de Claude Code :
+#   "plan"        = Claude analyse et propose, NE MODIFIE RIEN (le plus sur)
+#   "acceptEdits" = Claude peut modifier les fichiers du projet
+#   "dontAsk"     = refuse tout outil non autorise ci-dessous, sans bloquer
+#   ("bypassPermissions" est refuse par le pont)
+mode_permission = "plan"
+
+# Outils que Claude peut utiliser sans demander.
+# Ajoute par ex. "mcp__ghidra__*" si Ghidra est aussi branche sur Claude Code.
+outils_autorises = ["Read", "Grep", "Glob", "Edit", "Write", "WebSearch", "WebFetch"]
+
+# Nombre maximum d'etapes par tache (limite le cout).
+max_etapes = 30
+
+# Modele Claude : "" = modele par defaut, sinon "sonnet", "opus", "haiku"...
+modele = ""
+
+# Attente maxi de confier_a_claude, en secondes. Au-dela, la tache continue
+# et le modele local recoit un numero a suivre avec etat_tache_claude.
+# IMPORTANT : le "timeout" du opencode.json (en ms) doit etre PLUS GRAND
+# (ex. 900 s ici -> "timeout": 960000).
+delai_attente = 900
+
+# Duree maxi d'une tache (secondes) : au-dela, elle est arretee.
+delai_max_tache = 21600
+
+# Chemin de claude.exe : "" = recherche automatique.
+chemin_claude = ""
+
+# Dossier des taches : "" = taches_claude\ a cote de l'exe.
+dossier_donnees = ""
