@@ -40,6 +40,21 @@ def test_liens_internes(doc):
     assert not erreurs, "\n".join(erreurs)
 
 
+def test_guide_contient_exemples_de_prompts():
+    texte = (RACINE / "docs" / "guide-utilisateur.md").read_text(encoding="utf-8")
+    assert "### Exemples de prompts" in texte
+    assert "Refactoring sur plusieurs fichiers" in texte  # dev general
+    assert "Ghidra" in texte and "x64dbg" in texte          # retro-ingenierie
+    assert "Cadre d'utilisation" in texte                   # note de cadre legitime
+
+
+def test_bouton_guide_trouve_le_fichier():
+    from pont_claude import gui
+    guide = gui.chemin_guide()
+    assert guide is not None and guide.name == "guide-utilisateur.md"
+    assert gui.INFOBULLES.get("guide")
+
+
 def test_conversion_html(tmp_path):
     pytest.importorskip("markdown")
     from docs_html import convertir

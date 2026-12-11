@@ -177,6 +177,7 @@ Exemple avec des variables d'environnement propres à un projet :
 | `--installer --silencieux [options]` | Installation sans fenêtre (voir ci-dessous). Sans `--silencieux` : ouvre la fenêtre. |
 | `--desinstaller --silencieux` | Retire le pont d'OpenCode et les règles des `AGENTS.md`. Sans `--silencieux` : ouvre la fenêtre. |
 | `--desinstaller --silencieux --supprimer-donnees` | Idem, et supprime l'historique des tâches et `bridge.toml`. |
+| `--nettoyer-tout` | Retrait complet : retire le pont d'OpenCode et des `AGENTS.md`, supprime `bridge.toml` et l'historique, puis retire par précaution un éventuel serveur `bridge-open-claude` déclaré dans Claude Code (`claude mcp`). Utile avant une réinstallation propre. |
 | `--version` | Affiche la version. |
 | `--help` | Affiche l'aide. |
 
@@ -196,7 +197,7 @@ Options de `--installer --silencieux` (elles complètent le `bridge.toml` exista
 Installation complète sans aucune fenêtre, par exemple sur plusieurs postes :
 
 ```powershell
-BridgeOpenClaude-Setup-0.3.0.exe /VERYSILENT
+BridgeOpenClaude-Setup-0.4.0.exe /VERYSILENT
 & "$env:LOCALAPPDATA\Programs\BridgeOpenClaude\bridge-open-claude.exe" --installer --silencieux `
     --dossier D:\MonProjet --mode plan --delai 900 --agents D:\MonProjet
 & "$env:LOCALAPPDATA\Programs\BridgeOpenClaude\bridge-open-claude.exe" --test

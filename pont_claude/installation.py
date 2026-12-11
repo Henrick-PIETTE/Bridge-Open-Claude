@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -142,4 +143,42 @@ def desinstaller(supprimer_donnees: bool = False) -> list[str]:
 
     if not compte_rendu:
         compte_rendu.append("Rien a retirer : le pont n'etait declare nulle part.")
+    return compte_rendu
+
+
+def nettoyer_claude_code() -> list[str]:
+    """Retire, par precaution, un serveur MCP 'bridge-open-claude' eventuellement declare dans
+    Claude Code (`claude mcp`). Le pont n'y ecrit rien lui-meme : sans effet dans le cas normal,
+    utile seulement si le serveur y a ete ajoute a la main. Ne leve jamais d'exception."""
+    from .taches import _ENV_A_RETIRER, localiser_claude
+
+    claude = localiser_claude()
+    if claude is None:
+        return ["Claude Code : commande 'claude' introuvable, verification MCP ignoree."]
+    env = {k: v for k, v in os.environ.items() if not k.startswith(_ENV_A_RETIRER)}
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    compte_rendu, retire = [], False
+    for portee in ("local", "user", "project"):
+        try:
+            p = subprocess.run([claude, "mcp", "remove", "bridge-open-claude", "-s", portee],
+                               capture_output=True, text=True, env=env, timeout=30,
+                               creationflags=flags)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            compte_rendu.append(f"Claude Code (portee {portee}) : verification impossible ({e}).")
+            continue
+        if p.returncode == 0 and "remov" in (p.stdout + p.stderr).lower():
+            compte_rendu.append(f"Claude Code : serveur 'bridge-open-claude' retire (portee {portee}).")
+            retire = True
+    if not retire and not compte_rendu:
+        compte_rendu.append("Claude Code : aucun serveur 'bridge-open-claude' declare (rien a retirer).")
+    return compte_rendu
+
+
+def nettoyer_tout() -> list[str]:
+    """Retrait complet : pont d'OpenCode + regles AGENTS.md + reglages + historique des taches,
+    puis nettoyage defensif de Claude Code. Ne supprime pas les fichiers du programme : c'est le
+    role du desinstalleur du setup (l'exe ne peut pas s'effacer pendant qu'il tourne)."""
+    compte_rendu = ["--- Nettoyage complet"]
+    compte_rendu += desinstaller(supprimer_donnees=True)
+    compte_rendu += nettoyer_claude_code()
     return compte_rendu

@@ -58,7 +58,7 @@ Python n'est **pas** nécessaire : le pont est livré en exécutable autonome.
 
 ### Installation
 
-1. Lancer `BridgeOpenClaude-Setup-0.3.0.exe`.
+1. Lancer `BridgeOpenClaude-Setup-0.4.0.exe`.
    - Aucun droit administrateur n'est demandé.
    - Le programme s'installe dans `%LOCALAPPDATA%\Programs\BridgeOpenClaude`.
    - Windows SmartScreen ou l'antivirus peuvent afficher un avertissement, car l'exécutable n'est pas
@@ -136,6 +136,7 @@ Le mode `bypassPermissions` de Claude Code est **refusé** par le pont.
   Avec la case **avec un vrai appel à Claude**, le test envoie en plus une petite tâche à Claude
   (modèle `haiku`, quelques centimes). La lecture du résultat est expliquée dans le
   [Dépannage](depannage.md#lire-le-résultat-du-test).
+- **Guide…** : ouvre ce guide d'utilisation (installation, réglages, exemples de prompts).
 - **Désinstaller…** : retire le pont d'OpenCode et des `AGENTS.md`, sans supprimer le programme
   (voir [Désinstaller](#7-désinstaller)).
 - **Fermer**.
@@ -199,6 +200,35 @@ Une bonne consigne pour Claude contient :
 Choix du modèle : `haiku` pour une tâche simple et peu chère, `sonnet` pour la plupart des tâches,
 `opus` pour une analyse très difficile.
 
+### Exemples de prompts (développement général)
+
+Prompts à taper dans OpenCode (à votre modèle local), qui déclenchent une délégation à Claude.
+Chaque exemple suit la même recette : **objectif + données (chemins de fichiers) + format de réponse**.
+
+- **Comprendre un gros module**
+  > Demande à Claude d'analyser `src/moteur/` et de m'expliquer comment les pièces s'assemblent.
+  > Réponse attendue : un schéma textuel des modules et de leurs dépendances, puis les 5 points
+  > les plus importants à connaître avant d'y toucher.
+
+- **Refactoring sur plusieurs fichiers**
+  > Confie à Claude le refactoring de `facturation.py` et `facturation_pdf.py` pour séparer le calcul
+  > de la mise en page. Mode `acceptEdits`. Réponse attendue : la liste des changements et pourquoi.
+
+- **Débogage difficile**
+  > Je bloque depuis deux essais sur ce bug. Demande à Claude de trouver la cause.
+  > Contexte : à la connexion, l'appli lève `KeyError: 'token'` (trace ci-dessous). Fichiers :
+  > `auth/session.py`, `auth/client.py`. Réponse attendue : cause probable et correctif proposé.
+
+- **Expliquer un algorithme**
+  > Écris le contenu de `calcul_score.py` dans `analyse/a_expliquer.py`, puis demande à Claude
+  > d'expliquer l'algorithme pas à pas et de signaler les cas limites non gérés.
+
+- **Revue avant publication**
+  > Demande à Claude de relire `api/routes.py` et de lister les problèmes de sécurité et de
+  > robustesse, classés du plus grave au plus bénin, avec pour chacun une correction concrète.
+
+Pour les tâches de rétro-ingénierie (Ghidra, x64dbg), voir la section suivante.
+
 ### Lire une réponse
 
 Chaque réponse se termine par une ligne de détails :
@@ -231,6 +261,11 @@ Chaque réponse se termine par une ligne de détails :
   précises.
 
 ## 6. Exemples : Ghidra et x64dbg
+
+> **Cadre d'utilisation.** Ces exemples visent l'analyse de binaires que vous avez le droit
+> d'étudier : votre propre code, un logiciel dont la licence autorise la rétro-ingénierie, un
+> exercice CTF ou une mission de sécurité autorisée. Contourner la protection ou la licence d'un
+> logiciel commercial n'entre pas dans ce cadre.
 
 Claude ne voit ni la conversation d'OpenCode ni les outils branchés sur OpenCode. Deux façons de
 lui faire analyser un binaire :

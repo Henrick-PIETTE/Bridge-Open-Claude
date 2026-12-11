@@ -63,3 +63,59 @@ def test_installer_refuse_un_opencode_json_invalide(env_isole):
 
 def test_desinstaller_sans_installation(env_isole):
     assert installation.desinstaller() == ["Rien a retirer : le pont n'etait declare nulle part."]
+
+
+class _FauxProc:
+    def __init__(self, returncode, sortie=""):
+        self.returncode = returncode
+        self.stdout = sortie
+        self.stderr = ""
+
+
+def test_nettoyer_claude_code_retire(monkeypatch):
+    import pont_claude.taches as taches
+    monkeypatch.setattr(taches, "localiser_claude", lambda chemin="": "claude")
+    appels = []
+
+    def faux_run(cmd, **k):
+        appels.append(cmd)
+        if "user" in cmd:
+            return _FauxProc(0, "Removed MCP server bridge-open-claude")
+        return _FauxProc(1, "No MCP server found")
+
+    monkeypatch.setattr(installation.subprocess, "run", faux_run)
+    lignes = installation.nettoyer_claude_code()
+    assert any("retire (portee user)" in l for l in lignes)
+    assert all(cmd[:4] == ["claude", "mcp", "remove", "bridge-open-claude"] for cmd in appels)
+
+
+def test_nettoyer_claude_code_rien(monkeypatch):
+    import pont_claude.taches as taches
+    monkeypatch.setattr(taches, "localiser_claude", lambda chemin="": "claude")
+    monkeypatch.setattr(installation.subprocess, "run",
+                        lambda *a, **k: _FauxProc(1, "No MCP server found"))
+    assert installation.nettoyer_claude_code() == [
+        "Claude Code : aucun serveur 'bridge-open-claude' declare (rien a retirer)."]
+
+
+def test_nettoyer_claude_code_sans_claude(monkeypatch):
+    import pont_claude.taches as taches
+    monkeypatch.setattr(taches, "localiser_claude", lambda chemin="": None)
+    assert "introuvable" in installation.nettoyer_claude_code()[0]
+
+
+def test_nettoyer_tout(env_isole, monkeypatch):
+    import pont_claude.taches as taches
+    installation.installer(Config(dossier_par_defaut=str(env_isole["travail"])))
+    monkeypatch.setattr(taches, "localiser_claude", lambda chemin="": None)  # on saute Claude Code
+    lignes = installation.nettoyer_tout()
+    assert any("Nettoyage complet" in l for l in lignes)
+    assert opencode_config.entree_actuelle(opencode_config.fichier_config_globale()) is None
+
+
+def test_cli_nettoyer_tout(monkeypatch):
+    from pont_claude import cli
+    appel = []
+    monkeypatch.setattr(installation, "nettoyer_tout", lambda: appel.append(True) or ["fait"])
+    assert cli.main(["--nettoyer-tout"]) == 0
+    assert appel

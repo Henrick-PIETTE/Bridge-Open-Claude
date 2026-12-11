@@ -22,6 +22,7 @@ DisableDirPage=auto
 DisableProgramGroupPage=yes
 OutputDir=dist
 OutputBaseFilename=BridgeOpenClaude-Setup-{#Version}
+SetupIconFile=pont_claude\assets\app.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

@@ -14,6 +14,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -30,6 +31,94 @@ MODES = [
 ]
 MODELE_DEFAUT = "(défaut de Claude Code)"
 
+# Aides affichees au survol (vouvoiement : destinees a l'utilisateur humain).
+INFOBULLES = {
+    "dossier": "Dossier où Claude Code travaille quand la tâche ne précise pas de dossier. "
+               "Choisissez un dossier existant.",
+    "dossiers_permis": "Dossiers supplémentaires (et leurs sous-dossiers) où Claude a le droit "
+                       "d'intervenir, en plus du dossier de travail.",
+    "mode": "Niveau d'autonomie de Claude. « plan » n'écrit rien (le plus sûr) ; « acceptEdits » "
+            "autorise les modifications de fichiers.",
+    "modele": "Modèle utilisé quand la tâche n'en demande pas. "
+              "« (défaut) » laisse Claude Code choisir.",
+    "etapes": "Nombre maximum d'étapes par tâche. Limite le coût et la durée.",
+    "delai": "Temps maximum d'attente d'une réponse. Au-delà, l'outil renvoie un numéro de tâche "
+             "et Claude continue en arrière-plan.",
+    "outils": "Outils que Claude peut utiliser sans demander. Read/Grep/Glob lisent ; "
+              "Edit/Write modifient les fichiers.",
+    "outils_autres": "Outils supplémentaires autorisés, séparés par des virgules "
+                     "(ex. mcp__ghidra__* si Ghidra est branché sur Claude Code).",
+    "oc_global": "Déclare le pont pour tous vos projets OpenCode.",
+    "oc_projet": "Déclare le pont uniquement dans le dossier de projet choisi.",
+    "agents": "Ajoute au fichier AGENTS.md du projet les règles qui indiquent au modèle local "
+              "quand déléguer une tâche lourde à Claude.",
+    "guide": "Ouvre le guide d'utilisation : installation, réglages et exemples de prompts.",
+    "enregistrer": "Écrit les réglages (bridge.toml) et déclare le pont dans OpenCode.",
+    "tester": "Vérifie l'installation (Claude Code, OpenCode, déclaration du pont).",
+    "reel": "Lance un vrai appel facturé à Claude pour vérifier la chaîne de bout en bout.",
+    "desinstaller": "Retire le pont de la configuration d'OpenCode et des fichiers AGENTS.md.",
+}
+
+
+def chemin_icone() -> Path | None:
+    """Emplacement de app.ico, que l'application soit compilee (onedir) ou non."""
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+        p = base / "assets" / "app.ico"
+    else:
+        p = Path(__file__).resolve().parent / "assets" / "app.ico"
+    return p if p.exists() else None
+
+
+def chemin_guide() -> Path | None:
+    """Guide d'utilisation : le HTML livre a cote de l'exe (compile), sinon le .md du depot."""
+    if getattr(sys, "frozen", False):
+        html = Path(sys.executable).parent / "docs" / "guide-utilisateur.html"
+        return html if html.exists() else None
+    md = Path(__file__).resolve().parent.parent / "docs" / "guide-utilisateur.md"
+    return md if md.exists() else None
+
+
+class Infobulle:
+    """Petite fenetre d'aide affichee au survol d'un widget (apres un court delai)."""
+
+    def __init__(self, widget: tk.Widget, texte: str, delai: int = 500):
+        self.widget = widget
+        self.texte = texte
+        self.delai = delai
+        self._apres: str | None = None
+        self._haut: tk.Toplevel | None = None
+        widget.bind("<Enter>", self._entrer, add="+")
+        widget.bind("<Leave>", self._sortir, add="+")
+        widget.bind("<ButtonPress>", self._sortir, add="+")
+
+    def _entrer(self, _=None) -> None:
+        self._annuler()
+        self._apres = self.widget.after(self.delai, self._montrer)
+
+    def _montrer(self) -> None:
+        if self._haut or not self.texte:
+            return
+        x = self.widget.winfo_rootx() + 14
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
+        self._haut = tk.Toplevel(self.widget)
+        self._haut.wm_overrideredirect(True)
+        self._haut.wm_geometry(f"+{x}+{y}")
+        tk.Label(self._haut, text=self.texte, justify="left", background="#ffffe0",
+                 relief="solid", borderwidth=1, wraplength=320, padx=6, pady=4,
+                 font=("Segoe UI", 9)).pack()
+
+    def _sortir(self, _=None) -> None:
+        self._annuler()
+        if self._haut is not None:
+            self._haut.destroy()
+            self._haut = None
+
+    def _annuler(self) -> None:
+        if self._apres is not None:
+            self.widget.after_cancel(self._apres)
+            self._apres = None
+
 
 class Fenetre:
     def __init__(self, racine: tk.Tk):
@@ -37,6 +126,12 @@ class Fenetre:
         self.file: queue.Queue = queue.Queue()
         racine.title(f"Bridge-Open-Claude {__version__} - configuration")
         racine.minsize(760, 640)
+        icone = chemin_icone()
+        if icone is not None:
+            try:
+                racine.iconbitmap(default=str(icone))
+            except tk.TclError:
+                pass
 
         try:
             self.cfg = charger_config(avec_env=False)
@@ -53,6 +148,11 @@ class Fenetre:
         self.tester(rapide=True)
 
     # ------------------------------------------------------------------ interface
+
+    @staticmethod
+    def _info(widget: tk.Widget, cle: str) -> None:
+        """Attache l'infobulle INFOBULLES[cle] au widget."""
+        Infobulle(widget, INFOBULLES[cle])
 
     def _construire(self) -> None:
         p = {"padx": 8, "pady": 4}
@@ -75,52 +175,81 @@ class Fenetre:
         rg.grid(row=1, column=0, sticky="ew", **p)
         rg.columnconfigure(1, weight=1)
 
-        ttk.Label(rg, text="Dossier de travail :").grid(row=0, column=0, sticky="w")
+        lab_dossier = ttk.Label(rg, text="Dossier de travail :")
+        lab_dossier.grid(row=0, column=0, sticky="w")
         self.v_dossier = tk.StringVar()
-        ttk.Entry(rg, textvariable=self.v_dossier).grid(row=0, column=1, sticky="ew", padx=4)
+        e_dossier = ttk.Entry(rg, textvariable=self.v_dossier)
+        e_dossier.grid(row=0, column=1, sticky="ew", padx=4)
         ttk.Button(rg, text="Parcourir...", command=lambda: self._choisir(self.v_dossier)).grid(row=0, column=2)
+        self._info(lab_dossier, "dossier")
+        self._info(e_dossier, "dossier")
 
-        ttk.Label(rg, text="Autres dossiers permis :").grid(row=1, column=0, sticky="nw", pady=(4, 0))
+        lab_dossiers = ttk.Label(rg, text="Autres dossiers permis :")
+        lab_dossiers.grid(row=1, column=0, sticky="nw", pady=(4, 0))
         self.l_dossiers = tk.Listbox(rg, height=3)
         self.l_dossiers.grid(row=1, column=1, sticky="ew", padx=4, pady=(4, 0))
+        self._info(lab_dossiers, "dossiers_permis")
+        self._info(self.l_dossiers, "dossiers_permis")
         bd = ttk.Frame(rg)
         bd.grid(row=1, column=2, sticky="n", pady=(4, 0))
         ttk.Button(bd, text="Ajouter...", command=self._ajouter_dossier).pack(fill="x")
         ttk.Button(bd, text="Retirer", command=self._retirer_dossier).pack(fill="x", pady=(2, 0))
 
-        ttk.Label(rg, text="Mode :").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        lab_mode = ttk.Label(rg, text="Mode :")
+        lab_mode.grid(row=2, column=0, sticky="w", pady=(6, 0))
         self.v_mode = tk.StringVar()
-        ttk.Combobox(rg, textvariable=self.v_mode, state="readonly", values=[m[1] for m in MODES]) \
-            .grid(row=2, column=1, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
+        cb_mode = ttk.Combobox(rg, textvariable=self.v_mode, state="readonly", values=[m[1] for m in MODES])
+        cb_mode.grid(row=2, column=1, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
+        self._info(lab_mode, "mode")
+        self._info(cb_mode, "mode")
 
         ligne = ttk.Frame(rg)
         ligne.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(6, 0))
-        ttk.Label(ligne, text="Modèle par défaut :").pack(side="left")
+        lab_modele = ttk.Label(ligne, text="Modèle par défaut :")
+        lab_modele.pack(side="left")
         self.v_modele = tk.StringVar()
-        ttk.Combobox(ligne, textvariable=self.v_modele, width=24,
-                     values=[MODELE_DEFAUT, "haiku", "sonnet", "opus"]).pack(side="left", padx=(4, 16))
-        ttk.Label(ligne, text="Étapes max :").pack(side="left")
+        cb_modele = ttk.Combobox(ligne, textvariable=self.v_modele, width=24,
+                                 values=[MODELE_DEFAUT, "haiku", "sonnet", "opus"])
+        cb_modele.pack(side="left", padx=(4, 16))
+        lab_etapes = ttk.Label(ligne, text="Étapes max :")
+        lab_etapes.pack(side="left")
         self.v_etapes = tk.IntVar()
-        ttk.Spinbox(ligne, from_=1, to=500, textvariable=self.v_etapes, width=6).pack(side="left", padx=(4, 16))
-        ttk.Label(ligne, text="Attente max (s) :").pack(side="left")
+        sp_etapes = ttk.Spinbox(ligne, from_=1, to=500, textvariable=self.v_etapes, width=6)
+        sp_etapes.pack(side="left", padx=(4, 16))
+        lab_delai = ttk.Label(ligne, text="Attente max (s) :")
+        lab_delai.pack(side="left")
         self.v_delai = tk.IntVar()
-        ttk.Spinbox(ligne, from_=30, to=3600, increment=30, textvariable=self.v_delai, width=6,
-                    command=self._maj_timeout).pack(side="left", padx=4)
+        sp_delai = ttk.Spinbox(ligne, from_=30, to=3600, increment=30, textvariable=self.v_delai, width=6,
+                               command=self._maj_timeout)
+        sp_delai.pack(side="left", padx=4)
+        self._info(lab_modele, "modele")
+        self._info(cb_modele, "modele")
+        self._info(lab_etapes, "etapes")
+        self._info(sp_etapes, "etapes")
+        self._info(lab_delai, "delai")
+        self._info(sp_delai, "delai")
         self.l_timeout = ttk.Label(ligne, text="", foreground="gray")
         self.l_timeout.pack(side="left", padx=4)
         self.v_delai.trace_add("write", lambda *_: self._maj_timeout())
 
-        ttk.Label(rg, text="Outils autorisés :").grid(row=4, column=0, sticky="nw", pady=(6, 0))
+        lab_outils = ttk.Label(rg, text="Outils autorisés :")
+        lab_outils.grid(row=4, column=0, sticky="nw", pady=(6, 0))
         outils = ttk.Frame(rg)
         outils.grid(row=4, column=1, columnspan=2, sticky="ew", padx=4, pady=(6, 0))
+        self._info(lab_outils, "outils")
         self.v_outils: dict[str, tk.BooleanVar] = {}
         for i, o in enumerate(OUTILS_STANDARD):
             self.v_outils[o] = tk.BooleanVar()
-            ttk.Checkbutton(outils, text=o, variable=self.v_outils[o]).grid(row=0, column=i, sticky="w", padx=(0, 6))
-        ttk.Label(outils, text="Autres (virgules) :").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            cocher = ttk.Checkbutton(outils, text=o, variable=self.v_outils[o])
+            cocher.grid(row=0, column=i, sticky="w", padx=(0, 6))
+            self._info(cocher, "outils")
+        lab_autres = ttk.Label(outils, text="Autres (virgules) :")
+        lab_autres.grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.v_outils_autres = tk.StringVar()
-        ttk.Entry(outils, textvariable=self.v_outils_autres).grid(row=1, column=2, columnspan=6, sticky="ew",
-                                                                  pady=(4, 0))
+        e_autres = ttk.Entry(outils, textvariable=self.v_outils_autres)
+        e_autres.grid(row=1, column=2, columnspan=6, sticky="ew", pady=(4, 0))
+        self._info(lab_autres, "outils_autres")
+        self._info(e_autres, "outils_autres")
         ttk.Label(outils, text='ex. mcp__ghidra__*  si Ghidra est branché sur Claude Code',
                   foreground="gray").grid(row=2, column=2, columnspan=6, sticky="w")
 
@@ -129,19 +258,25 @@ class Fenetre:
         oc.grid(row=2, column=0, sticky="ew", **p)
         oc.columnconfigure(1, weight=1)
         self.v_cible = tk.StringVar(value="global")
-        ttk.Radiobutton(oc, text="Config globale (tous les projets) :", value="global",
-                        variable=self.v_cible).grid(row=0, column=0, sticky="w")
+        rb_global = ttk.Radiobutton(oc, text="Config globale (tous les projets) :", value="global",
+                                    variable=self.v_cible)
+        rb_global.grid(row=0, column=0, sticky="w")
         ttk.Label(oc, text=str(opencode_config.fichier_config_globale()), foreground="gray") \
             .grid(row=0, column=1, columnspan=2, sticky="w")
-        ttk.Radiobutton(oc, text="Un seul projet :", value="projet",
-                        variable=self.v_cible).grid(row=1, column=0, sticky="w")
+        rb_projet = ttk.Radiobutton(oc, text="Un seul projet :", value="projet",
+                                    variable=self.v_cible)
+        rb_projet.grid(row=1, column=0, sticky="w")
         self.v_projet_oc = tk.StringVar()
         ttk.Entry(oc, textvariable=self.v_projet_oc).grid(row=1, column=1, sticky="ew", padx=4)
         ttk.Button(oc, text="Parcourir...", command=lambda: self._choisir(self.v_projet_oc)).grid(row=1, column=2)
+        self._info(rb_global, "oc_global")
+        self._info(rb_projet, "oc_projet")
 
         self.v_agents = tk.BooleanVar(value=True)
-        ttk.Checkbutton(oc, text="Ajouter les règles de délégation à l'AGENTS.md de :",
-                        variable=self.v_agents).grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ch_agents = ttk.Checkbutton(oc, text="Ajouter les règles de délégation à l'AGENTS.md de :",
+                                    variable=self.v_agents)
+        ch_agents.grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self._info(ch_agents, "agents")
         self.v_projet_agents = tk.StringVar()
         ttk.Entry(oc, textvariable=self.v_projet_agents).grid(row=2, column=1, sticky="ew", padx=4, pady=(6, 0))
         ttk.Button(oc, text="Parcourir...", command=lambda: self._choisir(self.v_projet_agents)) \
@@ -150,13 +285,24 @@ class Fenetre:
         # --- Boutons
         b = ttk.Frame(cadre)
         b.grid(row=3, column=0, sticky="ew", **p)
-        ttk.Button(b, text="Enregistrer", command=self.enregistrer).pack(side="left")
-        ttk.Button(b, text="Tester", command=lambda: self.tester(rapide=False)).pack(side="left", padx=6)
+        bt_enr = ttk.Button(b, text="Enregistrer", command=self.enregistrer)
+        bt_enr.pack(side="left")
+        bt_test = ttk.Button(b, text="Tester", command=lambda: self.tester(rapide=False))
+        bt_test.pack(side="left", padx=6)
         self.v_reel = tk.BooleanVar()
-        ttk.Checkbutton(b, text="avec un vrai appel à Claude (quelques centimes)",
-                        variable=self.v_reel).pack(side="left")
+        ch_reel = ttk.Checkbutton(b, text="avec un vrai appel à Claude (quelques centimes)",
+                                  variable=self.v_reel)
+        ch_reel.pack(side="left")
         ttk.Button(b, text="Fermer", command=self.r.destroy).pack(side="right")
-        ttk.Button(b, text="Désinstaller...", command=self.desinstaller).pack(side="right", padx=6)
+        bt_desinst = ttk.Button(b, text="Désinstaller...", command=self.desinstaller)
+        bt_desinst.pack(side="right", padx=6)
+        bt_guide = ttk.Button(b, text="Guide...", command=self.ouvrir_guide)
+        bt_guide.pack(side="right", padx=6)
+        self._info(bt_enr, "enregistrer")
+        self._info(bt_test, "tester")
+        self._info(ch_reel, "reel")
+        self._info(bt_guide, "guide")
+        self._info(bt_desinst, "desinstaller")
 
         # --- Journal
         self.t_journal = tk.Text(cadre, height=10, wrap="word", state="disabled", font=("Consolas", 9))
@@ -333,6 +479,19 @@ class Fenetre:
             for v in res:
                 if v.ok is False:
                     self.journal(f"À corriger - {v.nom} : {v.detail}")
+
+    def ouvrir_guide(self) -> None:
+        guide = chemin_guide()
+        if guide is None:
+            messagebox.showinfo("Guide", "Guide d'utilisation introuvable.", parent=self.r)
+            return
+        try:
+            if guide.suffix == ".html":
+                webbrowser.open(guide.as_uri())
+            else:
+                os.startfile(str(guide))  # type: ignore[attr-defined]  # Windows
+        except OSError as e:
+            self.journal(f"Impossible d'ouvrir le guide : {e}")
 
     def desinstaller(self) -> None:
         rep = messagebox.askyesnocancel(

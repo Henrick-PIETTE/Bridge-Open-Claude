@@ -48,8 +48,9 @@ serveur = MCPServer(
     "bridge-open-claude",
     version=__version__,
     instructions=(
-        "Delegue les taches lourdes a Claude Code. Claude ne voit pas ta conversation : "
-        "ta consigne doit etre complete (objectif, fichiers, format de reponse attendu)."
+        "Delegue les taches lourdes a Claude Code (modele puissant, payant). Claude ne voit PAS "
+        "ta conversation : chaque consigne doit etre autonome (objectif, fichiers/chemins, "
+        "format de reponse attendu)."
     ),
 )
 
@@ -107,25 +108,17 @@ async def _lancer_et_attendre(consigne: str, dossier: str, session_id: str | Non
 
 @serveur.tool()
 async def confier_a_claude(tache: str, dossier: str = "", modele: str = "") -> str:
-    """
-    Confie une tache LOURDE a Claude Code (modele puissant, payant) et attend la reponse.
-    A utiliser pour : analyse de gros code, decompilation Ghidra complexe, refactoring,
-    debogage difficile, architecture. Decris la tache de facon complete et autonome
-    (Claude ne voit pas ta conversation) : objectif, fichiers concernes, format de reponse.
-    'dossier' = dossier de travail (vide = dossier du projet par defaut).
-    'modele' = facultatif : "haiku" (simple, peu cher), "sonnet", "opus" (tres difficile).
-    Si Claude met trop longtemps, tu recois un numero de tache a suivre avec etat_tache_claude.
-    """
+    """Confie une tache LOURDE a Claude et attend la reponse : analyse de gros code decompile,
+    refactoring multi-fichiers, debogage difficile, architecture.
+    dossier: ou travailler (vide = projet par defaut). modele: haiku (simple) / sonnet / opus (difficile).
+    Si c'est trop long, renvoie un numero de tache a suivre avec etat_tache_claude."""
     return await _lancer_et_attendre(tache, dossier, None, modele)
 
 
 @serveur.tool()
 async def continuer_avec_claude(session_id: str, message: str, dossier: str = "", modele: str = "") -> str:
-    """
-    Envoie un message de suite dans une conversation Claude Code deja commencee
-    (Claude se souvient de ce qu'il a fait). session_id = celui renvoye precedemment.
-    Utilise le meme 'dossier' que pour la premiere tache.
-    """
+    """Poursuit une conversation Claude existante (il se souvient de ce qu'il a fait).
+    session_id: celui renvoye precedemment. Reutilise le meme dossier qu'a la premiere tache."""
     if not session_id.strip():
         return "ECHEC : session_id vide."
     return await _lancer_et_attendre(message, dossier, session_id.strip(), modele)
@@ -133,11 +126,8 @@ async def continuer_avec_claude(session_id: str, message: str, dossier: str = ""
 
 @serveur.tool()
 def lancer_tache_claude(tache: str, dossier: str = "", modele: str = "") -> str:
-    """
-    Lance une tache TRES LONGUE chez Claude Code en arriere-plan et rend la main tout de suite.
-    Renvoie un numero de tache. Verifie ensuite avec etat_tache_claude(numero).
-    La tache continue meme si OpenCode est ferme.
-    """
+    """Lance une tache TRES LONGUE en arriere-plan et rend la main tout de suite (elle survit a la
+    fermeture d'OpenCode). Renvoie un numero ; recupere le resultat avec etat_tache_claude."""
     try:
         numero = gestionnaire().lancer(tache, dossier, None, modele)
     except (ValueError, RuntimeError, OSError) as e:
@@ -147,7 +137,7 @@ def lancer_tache_claude(tache: str, dossier: str = "", modele: str = "") -> str:
 
 @serveur.tool()
 def etat_tache_claude(numero: str) -> str:
-    """Donne l'etat d'une tache lancee avec lancer_tache_claude (en cours / termine + resultat)."""
+    """Etat et resultat d'une tache lancee en arriere-plan (en cours / termine)."""
     try:
         info = gestionnaire().etat(numero)
     except ValueError as e:
@@ -159,7 +149,7 @@ def etat_tache_claude(numero: str) -> str:
 
 @serveur.tool()
 def lister_taches_claude(nombre: int = 10) -> str:
-    """Liste les taches Claude les plus recentes (etat, cout, debut de la consigne) et les couts cumules."""
+    """Taches recentes (etat, cout, debut de la consigne) et couts cumules."""
     try:
         g = gestionnaire()
         taches = g.lister(min(max(nombre, 1), 50))
@@ -178,7 +168,7 @@ def lister_taches_claude(nombre: int = 10) -> str:
 
 @serveur.tool()
 def annuler_tache_claude(numero: str) -> str:
-    """Arrete une tache Claude en cours (lancee par erreur ou devenue inutile)."""
+    """Arrete une tache en cours, lancee par erreur ou devenue inutile."""
     try:
         info = gestionnaire().annuler(numero)
     except ValueError as e:

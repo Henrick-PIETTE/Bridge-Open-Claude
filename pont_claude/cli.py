@@ -6,6 +6,7 @@ Ligne de commande de bridge-open-claude.exe
   --configurer             fenetre de configuration
   --installer --silencieux [options]   installation sans fenetre (deploiement scripte)
   --desinstaller [--silencieux] [--supprimer-donnees]
+  --nettoyer-tout          retrait complet (OpenCode + Claude Code + reglages + historique)
   --test [--reel]          diagnostic complet
   --version
   --executer <fichier>     usage interne : execute une tache detachee
@@ -25,6 +26,8 @@ def _parseur() -> argparse.ArgumentParser:
     g.add_argument("--configurer", action="store_true", help="ouvrir la fenetre de configuration")
     g.add_argument("--installer", action="store_true", help="installer le pont dans OpenCode")
     g.add_argument("--desinstaller", action="store_true", help="retirer le pont d'OpenCode")
+    g.add_argument("--nettoyer-tout", dest="nettoyer_tout", action="store_true",
+                   help="retrait complet : OpenCode + Claude Code + reglages + historique")
     g.add_argument("--test", action="store_true", help="diagnostic complet")
     g.add_argument("--version", action="store_true")
     g.add_argument("--executer", metavar="FICHIER", help=argparse.SUPPRESS)
@@ -103,6 +106,12 @@ def main(argv: list[str] | None = None) -> int:
     if a.desinstaller:
         from .installation import desinstaller
         for ligne in desinstaller(supprimer_donnees=a.supprimer_donnees):
+            print(ligne)
+        return 0
+
+    if a.nettoyer_tout:
+        from .installation import nettoyer_tout
+        for ligne in nettoyer_tout():
             print(ligne)
         return 0
 

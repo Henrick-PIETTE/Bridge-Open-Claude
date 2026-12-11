@@ -151,6 +151,19 @@ def _ecrire_json(fichier: Path, donnees: dict) -> None:
     os.replace(tmp, fichier)
 
 
+def localiser_claude(chemin_claude: str = "") -> str | None:
+    """Emplacement de l'executable claude, ou None s'il est introuvable.
+    chemin_claude : valeur de config (prioritaire si elle pointe un fichier existant)."""
+    if chemin_claude and Path(chemin_claude).is_file():
+        return chemin_claude
+    chemin = shutil.which("claude")
+    if chemin:
+        return chemin
+    # emplacement de l'installateur natif, au cas ou le PATH serait reduit
+    natif = Path.home() / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
+    return str(natif) if natif.is_file() else None
+
+
 def _choisir_dossier_donnees(cfg: Config) -> Path:
     candidats = [Path(cfg.dossier_donnees)] if cfg.dossier_donnees else []
     candidats.append(dossier_application() / "taches_claude")
@@ -176,16 +189,10 @@ class GestionnaireTaches:
     # -- outils internes ---------------------------------------------------
 
     def trouver_claude(self) -> str:
-        if self.cfg.chemin_claude:
-            if not Path(self.cfg.chemin_claude).is_file():
-                raise RuntimeError(f"chemin_claude introuvable : {self.cfg.chemin_claude}")
-            return self.cfg.chemin_claude
-        chemin = shutil.which("claude")
+        if self.cfg.chemin_claude and not Path(self.cfg.chemin_claude).is_file():
+            raise RuntimeError(f"chemin_claude introuvable : {self.cfg.chemin_claude}")
+        chemin = localiser_claude(self.cfg.chemin_claude)
         if chemin is None:
-            # emplacement de l'installateur natif, au cas ou le PATH d'OpenCode serait reduit
-            natif = Path.home() / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
-            if natif.is_file():
-                return str(natif)
             raise RuntimeError(
                 "Commande 'claude' introuvable. Verifiez que 'claude --version' marche dans un "
                 "terminal, ou renseignez chemin_claude dans bridge.toml."

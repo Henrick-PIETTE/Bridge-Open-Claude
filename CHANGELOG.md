@@ -4,6 +4,20 @@ Toutes les évolutions notables de Bridge-Open-Claude.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; numérotation
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.4.0] - 2026-12-11
+
+### Ajouté
+- Icône de l'application (fenêtre, exécutables, installateur, raccourcis du menu Démarrer).
+- Infobulles d'aide au survol de chaque réglage de la fenêtre de configuration.
+- Bouton **Guide…** dans la fenêtre : ouvre le guide d'utilisation (avec des exemples de prompts).
+- Exemples de prompts dans le guide (développement général et rétro-ingénierie en cadre légitime).
+- Ligne de commande `--nettoyer-tout` : retrait complet (OpenCode + réglages + historique) avec, en plus,
+  un nettoyage défensif d'un éventuel serveur `bridge-open-claude` déclaré dans Claude Code (`claude mcp`).
+
+### Modifié
+- Descriptions des outils et règles de délégation (`AGENTS.md`) condensées : moins de contexte consommé
+  à chaque appel par le modèle local, sans changement d'API ni de comportement.
+
 ## [0.3.0] - 2026-12-07
 
 Première version publiée.
